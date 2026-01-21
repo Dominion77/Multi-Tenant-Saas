@@ -23,3 +23,9 @@ export interface CreateTicketRequest {
     description: string;
     organization_id: string;
 }
+
+export interface TicketAnalysis {
+    summary: string;
+    category: 'Billing' | 'Technical' | 'Feature Request';
+    sentiment: 'Positive' | 'Neutral' | 'Negative';
+}

@@ -1,51 +1,41 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GoogleGenerativeAI, SchemaType, Schema } from '@google/generative-ai';
+import { TicketAnalysis } from '../types/index';
 import dotenv from 'dotenv';
 
 dotenv.config();
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
 
-export interface TicketAnalysis {
-    summary: string;
-    category: 'Billing' | 'Technical' | 'Feature Request';
-    sentiment: 'Positive' | 'Neutral' | 'Negative';
-}
+const responseSchema: Schema = {
+    type: SchemaType.OBJECT,
+    properties: {
+        summary: { type: SchemaType.STRING, description: 'A concise 1-sentence summary of the issue.' } as any,
+        category: { type: SchemaType.STRING, enum: ['Billing', 'Technical', 'Feature Request'] } as any,
+        sentiment: { type: SchemaType.STRING, enum: ['Positive', 'Neutral', 'Negative'] } as any
+    },
+    required: ['summary', 'category', 'sentiment']
+};
 
 export const analyzeTicket = async (title: string, description: string): Promise<TicketAnalysis> => {
-    const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+    const model = genAI.getGenerativeModel({
+        model: 'gemini-1.5-flash',
+        generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: responseSchema
+        }
+    });
 
-    const prompt = `
-    Analyze the following support ticket and provide a JSON response.
-    
-    Ticket Title: ${title}
-    Ticket Description: ${description}
-    
-    The JSON should have these fields:
-    - summary: A concise 1-sentence summary of the issue.
-    - category: Must be one of "Billing", "Technical", or "Feature Request".
-    - sentiment: Must be one of "Positive", "Neutral", or "Negative".
-    
-    Response format:
-    {
-      "summary": "...",
-      "category": "...",
-      "sentiment": "..."
-    }
-  `;
+    const prompt = `Analyze this support ticket:
+    Title: ${title}
+    Description: ${description}`;
 
     try {
         const result = await model.generateContent(prompt);
         const response = await result.response;
-        const text = response.text();
-        const jsonMatch = text.match(/\{[\s\S]*\}/);
-        if (!jsonMatch) {
-            throw new Error('Failed to parse AI response as JSON');
-        }
-
-        return JSON.parse(jsonMatch[0]) as TicketAnalysis;
+        return JSON.parse(response.text()) as TicketAnalysis;
     } catch (error) {
         console.error('Error analyzing ticket with Gemini:', error);
-        
+
         return {
             summary: 'Automatic analysis failed.',
             category: 'Technical',
